@@ -14,21 +14,46 @@
   #play{inset:0;margin:auto;width:84px;height:84px;font-size:34px;display:none}
   #fs{right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));width:44px;height:44px;opacity:.55;transition:opacity .3s}
   #fs:hover{opacity:1}
+  #ld{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#7fb8ff;font:15px system-ui,sans-serif;pointer-events:none}
+  #bar{width:min(260px,60vw);height:3px;background:rgba(47,111,216,.25);border-radius:3px;overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:#7fb8ff;transition:width .2s}
 </style>
 </head>
 <body>
 <!-- Los videos deben estar en la misma carpeta que este archivo (o cambia la ruta por la URL completa de GitHub). -->
-<video id="v" autoplay muted loop playsinline preload="auto" aria-label="Animación: un pixel azul se vuelve un sello mágico, luego una mariposa y una rosa en llamas">
-  <source src="video.mp4" type="video/mp4">
-  Tu navegador no puede reproducir este video.
-</video>
+<video id="v" muted loop playsinline preload="auto" aria-label="Animación: un pixel azul se vuelve un sello mágico, luego una mariposa y una rosa en llamas"></video>
+<div id="ld"><span id="pct">Cargando… 0%</span><div id="bar"><i id="fill"></i></div></div>
 <button id="play" aria-label="Reproducir">▶</button>
 <button id="fs" aria-label="Pantalla completa">⛶</button>
 <script>
-const v=document.getElementById('v'),pb=document.getElementById('play'),fs=document.getElementById('fs');
-const sync=()=>{pb.style.display=v.paused?'block':'none'};
+const SRC='video.mp4';
+const v=document.getElementById('v'),pb=document.getElementById('play'),fs=document.getElementById('fs'),
+      ld=document.getElementById('ld'),pct=document.getElementById('pct'),fill=document.getElementById('fill');
+const sync=()=>{pb.style.display=v.paused&&ld.style.display==='none'?'block':'none'};
 v.addEventListener('play',sync);v.addEventListener('pause',sync);
-v.play().catch(sync);                       // si el navegador bloquea el autoplay, aparece el botón ▶
+
+// Descarga el video completo antes de reproducir, para que no se trabe si la conexion es lenta.
+async function load(){
+  try{
+    const r=await fetch(SRC);
+    if(!r.ok||!r.body)throw new Error('fetch');
+    const total=+r.headers.get('content-length')||0,rd=r.body.getReader(),parts=[];let got=0;
+    for(;;){
+      const {done,value}=await rd.read();if(done)break;
+      parts.push(value);got+=value.length;
+      if(total){const p=Math.round(got/total*100);pct.textContent='Cargando… '+p+'%';fill.style.width=p+'%'}
+      else pct.textContent='Cargando… '+(got/1048576|0)+' MB';
+    }
+    v.src=URL.createObjectURL(new Blob(parts,{type:'video/mp4'}));
+  }catch(e){
+    v.src=SRC;                              // si fetch falla (por ejemplo abierto como archivo local), usa la ruta normal
+  }
+  ld.style.display='none';
+  v.play().catch(sync);                     // si el navegador bloquea el autoplay, aparece el boton ▶
+  sync();
+}
+load();
+
 v.addEventListener('click',()=>v.paused?v.play():v.pause());
 pb.addEventListener('click',()=>v.play());
 fs.addEventListener('click',e=>{e.stopPropagation();
